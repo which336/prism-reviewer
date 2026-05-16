@@ -3,6 +3,7 @@ import { embedText } from "../rag/embedding.js";
 import { searchQdrant } from "../rag/qdrant.js";
 import type { FileAstSummary, PullRequestFile, RetrievalHit } from "./types.js";
 
+// Review 前的上下文检索入口：本地提示 + Qdrant 向量检索 + 可选 rerank。
 export async function retrieveCodeContext(
   files: PullRequestFile[],
   ast: FileAstSummary[],
@@ -16,10 +17,12 @@ export async function retrieveCodeContext(
   ]);
   const hits = [...lexicalHits, ...qdrantHits].slice(0, 20);
 
+  // 如果配置了 bge-reranker，会再对候选上下文重新排序。
   return rerank(query, hits);
 }
 
 function buildRetrievalQuery(files: PullRequestFile[], ast: FileAstSummary[]): string {
+  // 查询文本由文件名和改动命中的符号组成，尽量贴近当前 PR 的真实上下文。
   return [
     files.map((file) => file.filename).join("\n"),
     ast
@@ -29,6 +32,7 @@ function buildRetrievalQuery(files: PullRequestFile[], ast: FileAstSummary[]): s
 }
 
 function localContextHints(files: PullRequestFile[], ast: FileAstSummary[]): RetrievalHit[] {
+  // 没有 Qdrant 时也能给模型一些低成本上下文提示，例如 import 和测试提醒。
   const imports = ast.flatMap((file) =>
     file.imports.map((source) => ({
       id: `${file.filename}:${source}`,
@@ -54,6 +58,7 @@ function localContextHints(files: PullRequestFile[], ast: FileAstSummary[]): Ret
 
 async function tryQdrantScroll(query: string): Promise<RetrievalHit[]> {
   try {
+    // search 失败时退化为 scroll，取架构/审查策略等通用文档作为上下文。
     const response = await fetch(
       `${config.QDRANT_URL.replace(/\/+$/, "")}/collections/${config.QDRANT_COLLECTION}/points/scroll`,
       {
@@ -106,6 +111,7 @@ async function tryQdrantScroll(query: string): Promise<RetrievalHit[]> {
 
 async function tryQdrantSearch(query: string): Promise<RetrievalHit[]> {
   try {
+    // 正常路径：先把 query 转成 embedding，再去 Qdrant 向量检索。
     const vector = await embedText(query);
     const hits = await searchQdrant(vector);
     if (hits.length) return hits;
@@ -122,6 +128,7 @@ async function rerank(query: string, hits: RetrievalHit[]): Promise<RetrievalHit
   }
 
   try {
+    // 兼容常见 reranker HTTP 形式：输入 query + documents，返回 scores 或 results。
     const response = await fetch(config.BGE_RERANK_URL, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -159,6 +166,7 @@ async function rerank(query: string, hits: RetrievalHit[]): Promise<RetrievalHit
 }
 
 function scorePayload(query: string, text: string): number {
+  // scroll fallback 没有向量分数，所以用 token 重叠度给一个粗略相关性分数。
   const queryTokens = new Set(query.toLowerCase().split(/\W+/).filter(Boolean));
   const textTokens = new Set(text.toLowerCase().split(/\W+/).filter(Boolean));
   let overlap = 0;

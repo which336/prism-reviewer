@@ -9,6 +9,7 @@ interface QdrantPoint {
   payload: Record<string, unknown>;
 }
 
+// 确保 collection 存在；不存在就按当前 embedding 维度创建。
 export async function ensureQdrantCollection(): Promise<void> {
   const exists = await qdrantFetch(`/collections/${config.QDRANT_COLLECTION}`, {
     method: "GET",
@@ -39,6 +40,7 @@ export async function upsertChunksToQdrant(
     throw new Error("chunks 和 embeddings 数量不一致。");
   }
 
+  // Qdrant point id 必须稳定。同一个 chunk 重新索引时会覆盖旧内容。
   const points: QdrantPoint[] = chunks.map((chunk, index) => ({
     id: uuidFromText(chunk.id),
     vector: embeddings[index],
@@ -54,6 +56,7 @@ export async function upsertChunksToQdrant(
     },
   }));
 
+  // 批量写入 Qdrant，wait=true 表示等写入完成再返回。
   for (let index = 0; index < points.length; index += 64) {
     const batch = points.slice(index, index + 64);
     const response = await qdrantFetch(
@@ -74,6 +77,7 @@ export async function searchQdrant(
   vector: number[],
   limit = config.QDRANT_SEARCH_LIMIT,
 ): Promise<RetrievalHit[]> {
+  // 用向量在 Qdrant collection 里搜索最相关的上下文片段。
   const response = await qdrantFetch(
     `/collections/${config.QDRANT_COLLECTION}/points/search`,
     {
@@ -122,6 +126,7 @@ export async function qdrantHealth(): Promise<boolean> {
 }
 
 function qdrantFetch(path: string, init: RequestInit): Promise<Response> {
+  // Qdrant API Key 是可选的；本地 Docker 默认不需要。
   return fetch(`${config.QDRANT_URL.replace(/\/+$/, "")}${path}`, {
     ...init,
     headers: {
@@ -133,6 +138,7 @@ function qdrantFetch(path: string, init: RequestInit): Promise<Response> {
 }
 
 function uuidFromText(text: string): string {
+  // 从文本生成确定性 UUID，避免索引同一个 chunk 时产生重复 point。
   const hex = createHash("sha256").update(text).digest("hex").slice(0, 32);
   return [
     hex.slice(0, 8),

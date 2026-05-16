@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runReviewWorkflow } from "../src/review/workflow.js";
 
+// 验证完整 Review 工作流在没有外部模型 Key 时也能跑通。
 describe("review workflow", () => {
   it("runs a local review without external model credentials", async () => {
     const result = await runReviewWorkflow({

@@ -25,6 +25,7 @@ export interface ReviewWorkflowDependencies {
   publishComment?: (request: ReviewRequest, body: string) => Promise<void>;
 }
 
+// 状态机上下文。每跑完一个阶段，就把新数据写回 state。
 interface ReviewWorkflowState {
   request: ReviewRequest;
   runId: string;
@@ -37,6 +38,7 @@ interface ReviewWorkflowState {
   result?: ReviewResult;
 }
 
+// 一个 Review 阶段：id 给机器看，label 给日志/SSE 看，run 是实际逻辑。
 interface ReviewWorkflowStage {
   id: string;
   label: string;
@@ -53,6 +55,7 @@ export const REVIEW_WORKFLOW_GRAPH: ReviewWorkflowStage[] = [
     label: "加载 PR 改动文件",
     run: async (state, dependencies) => ({
       ...state,
+      // 本地 Review 会直接带 files；GitHub Review 则需要通过 loadFiles 去拉 PR 文件。
       files: state.request.files ?? (await dependencies.loadFiles?.(state.request)) ?? [],
     }),
   },
@@ -85,6 +88,7 @@ export const REVIEW_WORKFLOW_GRAPH: ReviewWorkflowStage[] = [
       return {
         ...state,
         route,
+        // prompt 里会包含 diff、AST 摘要、RAG 上下文和模型路由原因。
         messages: buildReviewMessages({
           request: state.request,
           files: state.files,
@@ -106,6 +110,7 @@ export const REVIEW_WORKFLOW_GRAPH: ReviewWorkflowStage[] = [
       const client = createModelClient(state.route);
       let rawModelOutput = "";
 
+      // 模型输出一边流式累积，一边写入 SSE，这样前端可以实时展示进度。
       for await (const chunk of client.stream({
         route: state.route,
         messages: state.messages,
@@ -115,6 +120,7 @@ export const REVIEW_WORKFLOW_GRAPH: ReviewWorkflowStage[] = [
         reviewRuns.chunk(state.runId, chunk);
       }
 
+      // 模型必须返回 JSON；parseReviewJson 会尽量从原始文本里提取合法 JSON。
       const parsed = parseReviewJson(rawModelOutput);
       return {
         ...state,
@@ -139,6 +145,7 @@ export const REVIEW_WORKFLOW_GRAPH: ReviewWorkflowStage[] = [
 
       if (state.request.source !== "github") return state;
 
+      // GitHub 场景发布到 PR；本地场景只保留 SSE 结果，不写远程平台。
       if (dependencies.publishReview) {
         await dependencies.publishReview(state.request, state.result, state.files);
         return state;
@@ -157,6 +164,7 @@ export async function executeReviewWorkflowGraph(
   request: ReviewRequest,
   dependencies: ReviewWorkflowDependencies = {},
 ): Promise<ReviewResult> {
+  // 初始 state 是空壳，后续阶段逐步补上 files、ast、retrieval、route、result。
   let state: ReviewWorkflowState = {
     request,
     runId: request.id,
@@ -167,6 +175,7 @@ export async function executeReviewWorkflowGraph(
   };
 
   try {
+    // 顺序执行每个阶段；任何一个阶段报错都会进入 catch，并通过 SSE 暴露错误。
     for (const stage of REVIEW_WORKFLOW_GRAPH) {
       reviewRuns.phase(state.runId, stage.label);
       state = await stage.run(state, dependencies);

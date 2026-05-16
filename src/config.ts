@@ -1,10 +1,13 @@
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
 
+// 这个文件集中管理所有环境变量。
+// 好处是：启动时就能发现配置错误，而不是等到请求进来才报错。
 if (process.env.NODE_ENV !== "test") {
   loadDotenv();
 }
 
+// .env 里的值都是字符串，这里把 "true"、"false" 这类文本转成真正的布尔值。
 const envBoolean = z.preprocess((value) => {
   if (typeof value !== "string") return value;
   if (["true", "1", "yes", "on"].includes(value.toLowerCase())) return true;
@@ -17,6 +20,7 @@ const optionalUrl = z.preprocess(
   z.string().url().optional(),
 );
 
+// zod schema 就是配置表：每个字段的类型、默认值、是否必填都在这里定义。
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(8080),
@@ -58,6 +62,7 @@ const envSchema = z.object({
 
 export const config = envSchema.parse(process.env);
 
+// GitHub App 私钥在 .env 里通常写成单行的 \n，这里还原成真正换行。
 export function normalizePrivateKey(value?: string): string | undefined {
   return value?.replace(/\\n/g, "\n");
 }
@@ -70,6 +75,7 @@ export function hasGitHubAppConfig(): boolean {
   );
 }
 
+// 生产环境至少要有一个模型供应商 Key，Review 才能调用真实模型。
 export function hasModelProviderConfig(): boolean {
   return Boolean(
     config.DEEPSEEK_API_KEY || config.QWEN_API_KEY || config.ANTHROPIC_API_KEY,

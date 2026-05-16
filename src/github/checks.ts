@@ -1,5 +1,6 @@
 import type { ReviewFinding, ReviewResult } from "../review/types.js";
 
+// GitHub Checks annotation 支持 notice / warning / failure 三档展示。
 export type CheckAnnotationLevel = "notice" | "warning" | "failure";
 export type CheckConclusion = "success" | "neutral" | "action_required";
 
@@ -16,6 +17,7 @@ export interface CheckRunAnnotation {
 export function buildCheckRunAnnotations(
   findings: ReviewFinding[],
 ): CheckRunAnnotation[] {
+  // GitHub 对 annotations 数量有限制，这里最多取 50 条，避免一次 Review 太大。
   return findings
     .filter((finding) => finding.line)
     .slice(0, 50)
@@ -35,6 +37,7 @@ export function buildCheckRunAnnotations(
 export function checkConclusionFor(result: ReviewResult): CheckConclusion {
   if (!result.findings.length) return "success";
 
+  // high / critical 代表需要人处理；medium 以下只给 neutral，避免阻塞合并。
   const hasBlockingFinding = result.findings.some((finding) =>
     finding.severity === "critical" || finding.severity === "high",
   );
@@ -42,6 +45,7 @@ export function checkConclusionFor(result: ReviewResult): CheckConclusion {
 }
 
 export function checkSummaryFor(result: ReviewResult): string {
+  // 统计不同严重级别的数量，让 Checks 页面一眼能看到风险分布。
   const counts = result.findings.reduce<Record<string, number>>((acc, finding) => {
     acc[finding.severity] = (acc[finding.severity] ?? 0) + 1;
     return acc;

@@ -5,6 +5,8 @@ import { AnthropicClient } from "./anthropic.js";
 import { HeuristicReviewClient } from "./mock.js";
 import { OpenAICompatibleClient } from "./openai-compatible.js";
 
+// 根据模型路由结果创建具体客户端。
+// DeepSeek / Qwen 走 OpenAI 兼容接口，Claude 走 Anthropic 原生接口。
 export function createModelClient(route: RoutedModel): ModelClient {
   if (route.provider === "mock") return new HeuristicReviewClient();
 

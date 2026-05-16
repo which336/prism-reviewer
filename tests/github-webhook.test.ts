@@ -5,6 +5,7 @@ import {
   reviewRequestFromGitHubWebhook,
 } from "../src/github/webhook.js";
 
+// 验证 webhook 签名生成和 GitHub payload 到内部 ReviewRequest 的转换。
 describe("GitHub webhook", () => {
   it("为 fixture 生成 sha256 签名", () => {
     const body = readFileSync("fixtures/github/pull_request.opened.json");

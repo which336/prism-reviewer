@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizeFileAst } from "../src/review/ast.js";
 
+// 验证 AST 摘要能从 TypeScript 文件里提取 import、类和方法。
 describe("AST summary", () => {
   it("extracts changed TypeScript symbols", () => {
     const content = [

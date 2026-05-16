@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import { extname, relative } from "node:path";
 
+// RAG 索引的第一步：决定哪些文件可以被切块写入向量库。
 export interface IndexableFile {
   absolutePath: string;
   relativePath: string;
@@ -40,6 +41,7 @@ const DEFAULT_IGNORES = [
   "yarn.lock",
 ];
 
+// 只索引文本和常见代码/配置文件，跳过二进制和锁文件。
 const INDEXABLE_EXTENSIONS = new Set([
   ".md",
   ".mdx",
@@ -59,6 +61,7 @@ export function shouldIndexPath(path: string): boolean {
   return INDEXABLE_EXTENSIONS.has(extname(path).toLowerCase());
 }
 
+// 给文件打标签，检索时可以区分架构文档、代码、配置、README 等来源。
 export function classifyIndexedFile(relativePath: string): IndexedDocumentKind {
   const normalized = relativePath.replace(/\\/g, "/").toLowerCase();
   if (normalized === "readme.md") return "readme";
@@ -74,6 +77,7 @@ export function classifyIndexedFile(relativePath: string): IndexedDocumentKind {
 export function toIndexableFile(root: string, absolutePath: string): IndexableFile | undefined {
   if (!shouldIndexPath(absolutePath)) return undefined;
   const size = statSync(absolutePath).size;
+  // 太大的文件通常是生成物或数据文件，不适合直接塞进向量库。
   if (size > 512_000) return undefined;
 
   const relativePath = relative(root, absolutePath).replace(/\\/g, "/");
@@ -84,6 +88,7 @@ export function toIndexableFile(root: string, absolutePath: string): IndexableFi
   };
 }
 
+// 把一个文件按字符数切成多个 chunk，并保留行号范围。
 export function chunkTextFile(file: IndexableFile, content: string): TextChunk[] {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   const chunks: TextChunk[] = [];
@@ -118,6 +123,7 @@ export function chunkTextFile(file: IndexableFile, content: string): TextChunk[]
       chunkIndex += 1;
     }
 
+    // 相邻 chunk 保留少量重叠行，避免关键信息刚好被切断。
     if (end >= lines.length) break;
     cursor = Math.max(end - overlapLines, cursor + 1);
   }

@@ -1,5 +1,7 @@
 import type { ReviewContext } from "./types.js";
 
+// 把所有 Review 上下文组装成模型消息。
+// system 消息定义角色和硬约束；user 消息放 diff、AST、RAG 等具体数据。
 export function buildReviewMessages(context: ReviewContext) {
   return [
     {
@@ -21,6 +23,7 @@ export function buildReviewMessages(context: ReviewContext) {
         "",
         "上下文载荷：",
         "```json",
+        // 这里把结构化上下文序列化成 JSON，模型比读散乱文本更容易稳定输出。
         JSON.stringify(
           {
             route: context.route,
@@ -47,5 +50,6 @@ export function buildReviewMessages(context: ReviewContext) {
 function trimPatch(patch?: string): string | undefined {
   if (!patch) return patch;
   if (patch.length <= 12000) return patch;
+  // 防止超大 patch 把模型上下文撑爆，超过阈值就截断。
   return `${patch.slice(0, 12000)}\n...<patch 已截断>`;
 }

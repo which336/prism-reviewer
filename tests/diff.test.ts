@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractAddedLines, parseChangedRanges } from "../src/review/diff.js";
 
+// 验证 Git patch 解析逻辑，确保后续行内评论能落到正确的新行号。
 describe("diff parsing", () => {
   it("tracks added line ranges in unified patches", () => {
     const patch = [

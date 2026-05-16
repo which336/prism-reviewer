@@ -2,12 +2,14 @@ import { config } from "../config.js";
 import { diffSizeScore } from "./diff.js";
 import type { FileAstSummary, ModelTask, PullRequestFile, RoutedModel } from "./types.js";
 
+// 根据任务类型、diff 大小、AST 里 import 的依赖，决定用哪个模型。
 export function routeModel(
   task: ModelTask,
   files: PullRequestFile[],
   ast: FileAstSummary[],
 ): RoutedModel {
   const totalDelta = diffSizeScore(files);
+  // 如果改动文件 import 了认证、加密、权限等依赖，就认为安全敏感。
   const touchesSecuritySensitiveCode = ast.some((file) =>
     file.imports.some((source) =>
       /auth|jwt|crypto|passport|session|permission|acl|oauth/i.test(source),
@@ -17,6 +19,7 @@ export function routeModel(
   const hasDeepSeek = Boolean(config.DEEPSEEK_API_KEY);
   const hasQwen = Boolean(config.QWEN_API_KEY);
 
+  // 没有任何模型 Key 时，走本地规则，保证项目仍然可以离线演示。
   if (!hasAnthropic && !hasDeepSeek && !hasQwen) {
     return {
       provider: "mock",
@@ -26,6 +29,7 @@ export function routeModel(
     };
   }
 
+  // 安全敏感代码优先使用更强推理模型。
   if ((task === "security" || touchesSecuritySensitiveCode) && hasAnthropic) {
     return {
       provider: "anthropic",
@@ -35,6 +39,7 @@ export function routeModel(
     };
   }
 
+  // 大 diff 如果有 Qwen，就走长上下文更友好的模型。
   if (totalDelta > 1200 && hasQwen) {
     return {
       provider: "qwen",
@@ -53,6 +58,7 @@ export function routeModel(
     };
   }
 
+  // 默认优先 DeepSeek，成本低，适合普通 PR。
   if (hasDeepSeek) {
     return {
       provider: "deepseek",

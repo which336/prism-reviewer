@@ -4,6 +4,7 @@ import { embedTexts } from "./embedding.js";
 import { chunkTextFile, toIndexableFile, type TextChunk } from "./chunker.js";
 import { ensureQdrantCollection, upsertChunksToQdrant } from "./qdrant.js";
 
+// 仓库索引脚本的返回值，方便 CLI 打印和 CI 检查。
 export interface IndexRepositoryResult {
   root: string;
   filesIndexed: number;
@@ -24,6 +25,7 @@ export async function indexRepository(
   const chunks: TextChunk[] = [];
   let filesIndexed = 0;
 
+  // 遍历仓库，把可索引文件切成 chunk。
   for (const path of walkFiles(absoluteRoot)) {
     const file = toIndexableFile(absoluteRoot, path);
     if (!file) continue;
@@ -37,6 +39,7 @@ export async function indexRepository(
   }
 
   if (options.dryRun) {
+    // dry-run 只统计文件和 chunk 数量，不写 Qdrant。
     return {
       root: absoluteRoot,
       filesIndexed,
@@ -47,6 +50,7 @@ export async function indexRepository(
 
   await ensureQdrantCollection();
 
+  // 分批 embedding + upsert，避免一次请求太大。
   for (let index = 0; index < chunks.length; index += 64) {
     const batch = chunks.slice(index, index + 64);
     const embeddings = await embedTexts(batch.map((chunk) => chunk.text));
@@ -62,6 +66,7 @@ export async function indexRepository(
 }
 
 function* walkFiles(root: string): Generator<string> {
+  // 简单递归遍历目录，跳过常见依赖、构建产物和覆盖率目录。
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, entry.name);
     if (entry.isDirectory()) {

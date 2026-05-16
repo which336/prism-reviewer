@@ -18,6 +18,7 @@ const JS_TS_EXTENSIONS = new Set([
   ".cts",
 ]);
 
+// 对 PR 里每个文件做 AST 摘要。当前 JS/TS 会真正解析，其他语言走 fallback。
 export function summarizeFilesAst(files: PullRequestFile[]): FileAstSummary[] {
   return files.map(summarizeFileAst);
 }
@@ -26,6 +27,7 @@ export function summarizeFileAst(file: PullRequestFile): FileAstSummary {
   const language = detectLanguage(file.filename);
   const changedRanges = parseChangedRanges(file.patch);
 
+  // GitHub 有时只给 patch，没有完整 content；这种情况下只能从 patch 里猜符号。
   if (!file.content) {
     return {
       filename: file.filename,
@@ -38,6 +40,7 @@ export function summarizeFileAst(file: PullRequestFile): FileAstSummary {
     };
   }
 
+  // 目前只对 JS/TS 做 Babel AST 解析；其他语言先保留语言名和 diff 范围。
   if (!JS_TS_EXTENSIONS.has(extensionOf(file.filename))) {
     return {
       filename: file.filename,
@@ -51,6 +54,7 @@ export function summarizeFileAst(file: PullRequestFile): FileAstSummary {
   }
 
   try {
+    // Babel parser 负责把源码变成 AST 树，后面 walk 会遍历这棵树。
     const ast = parse(file.content, {
       sourceType: "unambiguous",
       errorRecovery: true,
@@ -70,6 +74,7 @@ export function summarizeFileAst(file: PullRequestFile): FileAstSummary {
     const symbols: CodeSymbol[] = [];
 
     walk(ast as unknown as AstNode, (node) => {
+      // import 会影响模型路由，例如 auth/crypto 相关 import 会触发安全敏感路径。
       if (node.type === "ImportDeclaration") {
         const source = getNestedString(node, ["source", "value"]);
         if (source) imports.add(source);
@@ -79,6 +84,7 @@ export function summarizeFileAst(file: PullRequestFile): FileAstSummary {
       if (symbol) symbols.push(symbol);
     });
 
+    // 只保留和 diff 行号有交集的函数/类/变量，避免把整文件无关符号塞给模型。
     const changedSymbols = symbols
       .filter((symbol) => overlapsAny(symbol, changedRanges))
       .sort((a, b) => a.startLine - b.startLine)
@@ -136,6 +142,7 @@ function fallbackSymbols(file: PullRequestFile, changedRanges: ChangedRange[]): 
   const symbols: CodeSymbol[] = [];
 
   for (const line of addedLines) {
+    // 不支持 AST 的场景，用简单正则从新增行里提取函数、类、变量名。
     const match =
       /^\s*(?:export\s+)?(?:async\s+)?function\s+([\w$]+)/.exec(line.text) ??
       /^\s*(?:export\s+)?class\s+([\w$]+)/.exec(line.text) ??
@@ -179,6 +186,7 @@ function symbolFromNode(node: AstNode): CodeSymbol | undefined {
   const startLine = loc.start.line;
   const endLine = loc.end.line;
 
+  // 不同 AST 节点类型映射成统一 CodeSymbol，方便后续 prompt 处理。
   switch (node.type) {
     case "FunctionDeclaration":
       return {
@@ -248,6 +256,7 @@ function overlapsAny(symbol: CodeSymbol, ranges: ChangedRange[]): boolean {
 function walk(root: AstNode, visit: (node: AstNode) => void): void {
   const stack: AstNode[] = [root];
 
+  // 用显式 stack 遍历，避免递归太深时栈溢出。
   while (stack.length) {
     const node = stack.pop();
     if (!node || !node.type) continue;

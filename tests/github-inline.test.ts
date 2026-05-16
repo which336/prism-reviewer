@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildInlineReviewComments } from "../src/github/client.js";
 
+// 验证只有落在 diff 新增行范围里的 finding 才会被转换为行内评论。
 describe("GitHub inline review comments", () => {
   it("only creates inline comments for lines present in the patch", () => {
     const comments = buildInlineReviewComments(

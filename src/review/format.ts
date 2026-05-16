@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ReviewFinding, ReviewResult } from "./types.js";
 
+// 模型必须返回的 finding 结构。zod 会帮我们验证模型输出是否合规。
 const findingSchema = z.object({
   file: z.string(),
   line: z.number().int().positive().optional(),
@@ -18,6 +19,7 @@ const resultSchema = z.object({
 export function parseReviewJson(raw: string): Pick<ReviewResult, "summary" | "findings"> {
   const json = extractJson(raw);
   if (!json) {
+    // 模型偶尔会不按 JSON 返回；这时保留前 1000 字作为总结，避免整次失败。
     return {
       summary: raw.trim().slice(0, 1000) || "模型返回了空结果。",
       findings: [],
@@ -35,6 +37,7 @@ export function parseReviewJson(raw: string): Pick<ReviewResult, "summary" | "fi
   return parsed.data;
 }
 
+// 把结构化结果排版成 PR Conversation 页面的一条 Markdown 评论。
 export function formatGitHubComment(result: ReviewResult): string {
   const lines = [
     "## Prism Reviewer",
@@ -63,6 +66,7 @@ export function formatGitHubComment(result: ReviewResult): string {
   return lines.join("\n");
 }
 
+// 简短列表格式，适合日志或未来 Dashboard 使用。
 export function findingsToMarkdown(findings: ReviewFinding[]): string {
   if (!findings.length) return "没有问题。";
   return findings
@@ -73,6 +77,7 @@ export function findingsToMarkdown(findings: ReviewFinding[]): string {
     .join("\n");
 }
 
+// 单条行内评论的格式。GitHub 会把它展示在 Files changed 的具体代码行下面。
 export function formatInlineReviewComment(finding: ReviewFinding): string {
   const lines = [
     `**${finding.severity.toUpperCase()}：${finding.title}**`,
@@ -88,6 +93,7 @@ export function formatInlineReviewComment(finding: ReviewFinding): string {
 }
 
 function extractJson(raw: string): string | undefined {
+  // 兼容三种常见输出：纯 JSON、```json fenced block、文本中夹着 JSON。
   const trimmed = raw.trim();
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) return trimmed;
 

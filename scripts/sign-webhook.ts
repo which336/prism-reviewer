@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createGitHubSignature } from "../src/github/webhook.js";
 
+// CLI：给本地 fixture 生成 GitHub webhook 签名和 curl 命令。
 const [, , fixturePath, secret = "prism-dev-secret"] = process.argv;
 
 if (!fixturePath) {
@@ -11,6 +12,7 @@ if (!fixturePath) {
 
 const absolutePath = resolve(fixturePath);
 const body = readFileSync(absolutePath);
+// 签名算法和真实 GitHub webhook 校验使用同一份实现，避免测试逻辑漂移。
 const signature = createGitHubSignature(body, secret);
 
 console.log(

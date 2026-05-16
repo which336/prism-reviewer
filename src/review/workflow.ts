@@ -7,10 +7,12 @@ import {
 
 export type { ReviewWorkflowDependencies } from "./workflow-graph.js";
 
+// 每次 Review 都有独立 runId，SSE 和日志都靠它串起来。
 export function createRunId(prefix = "run"): string {
   return `${prefix}_${randomUUID()}`;
 }
 
+// 对外暴露的 Review 主入口。真正的步骤定义在 workflow-graph.ts。
 export async function runReviewWorkflow(
   request: ReviewRequest,
   dependencies: ReviewWorkflowDependencies = {},

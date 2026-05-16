@@ -17,6 +17,8 @@ import type {
   ReviewTarget,
 } from "../review/types.js";
 
+// 根据 GitHub App installation id 创建 Octokit。
+// installation id 代表“这个 App 安装到了哪个账号/仓库”，GitHub 用它来发临时 token。
 export function octokitForInstallation(installationId: number): Octokit {
   if (!config.GITHUB_APP_ID || !config.GITHUB_PRIVATE_KEY) {
     throw new Error("GitHub App credentials are not configured.");
@@ -40,6 +42,7 @@ export async function loadPullRequestFiles(request: ReviewRequest): Promise<Pull
   }
 
   const octokit = octokitForInstallation(installationId);
+  // pulls.listFiles 只返回 patch 和元数据；完整文件内容要额外用 repos.getContent 拉取。
   const files = await octokit.paginate(octokit.pulls.listFiles, {
     owner: target.owner,
     repo: target.repo,
@@ -76,6 +79,7 @@ export async function publishPullRequestComment(
 
   const octokit = octokitForInstallation(installationId);
 
+  // 普通评论会出现在 PR Conversation 页面。
   await octokit.issues.createComment({
     owner: target.owner,
     repo: target.repo,
@@ -97,8 +101,10 @@ export async function publishPullRequestReview(
 
   const octokit = octokitForInstallation(installationId);
   const body = formatGitHubComment(result);
+  // 只有能落在 diff 新增行上的 finding 才能发成 GitHub 行内评论。
   const comments = buildInlineReviewComments(result.findings, files);
 
+  // Checks 是辅助展示；即使失败，也不影响 PR Review 评论发布。
   await publishCheckRun(octokit, target, result);
 
   if (!comments.length) {
@@ -153,6 +159,7 @@ export function buildInlineReviewComments(
 ) {
   const fileByName = new Map(files.map((file) => [file.filename, file]));
 
+  // GitHub 只允许评论 patch 中的新增行，所以这里先过滤掉不可评论的位置。
   return findings
     .filter((finding) => finding.line)
     .filter((finding) => isLineInPatch(fileByName.get(finding.file), finding.line))
@@ -186,6 +193,7 @@ async function loadFileContent(
       return undefined;
     }
 
+    // GitHub API 返回的文件内容是 base64，需要解码成普通文本给 AST 和模型使用。
     return Buffer.from(response.data.content, "base64").toString("utf8");
   } catch {
     return undefined;

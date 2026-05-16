@@ -5,6 +5,7 @@ import {
   checkSummaryFor,
 } from "../src/github/checks.js";
 
+// 验证 GitHub Checks annotation 的严重级别、结论和摘要统计。
 describe("GitHub Checks annotation", () => {
   it("把 finding 映射为 GitHub Checks annotation", () => {
     const annotations = buildCheckRunAnnotations([

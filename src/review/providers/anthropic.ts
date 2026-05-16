@@ -5,10 +5,12 @@ interface AnthropicOptions {
   apiKey: string;
 }
 
+// Claude 的 API 和 OpenAI 不完全一样，所以单独做一个适配器。
 export class AnthropicClient implements ModelClient {
   constructor(private readonly options: AnthropicOptions) {}
 
   async complete(input: ModelCompleteInput): Promise<string> {
+    // Anthropic 把 system message 放在单独字段里，不放进 messages 数组。
     const { system, messages } = splitSystemMessage(input.messages);
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -37,6 +39,7 @@ export class AnthropicClient implements ModelClient {
   }
 
   async *stream(input: ModelCompleteInput): AsyncIterable<string> {
+    // 这里先用非流式结果模拟 stream，外部调用方仍然能统一 for await。
     yield await this.complete(input);
   }
 }
@@ -45,6 +48,7 @@ function splitSystemMessage(messages: LlmMessage[]): {
   system: string;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
 } {
+  // 把内部统一消息格式拆成 Anthropic 需要的 system + user/assistant messages。
   const system = messages
     .filter((message) => message.role === "system")
     .map((message) => message.content)

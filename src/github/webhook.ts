@@ -3,6 +3,7 @@ import { config } from "../config.js";
 import { createRunId } from "../review/workflow.js";
 import type { ReviewRequest } from "../review/types.js";
 
+// 这些 PR action 会触发审查；其他 action 比如 labeled、assigned 没必要跑模型。
 const REVIEWABLE_ACTIONS = new Set([
   "opened",
   "reopened",
@@ -17,6 +18,7 @@ export function verifyGitHubSignature(rawBody: Buffer, signatureHeader?: string)
 
   const actualBuffer = Buffer.from(signatureHeader);
   const expectedBuffer = Buffer.from(expected);
+  // timingSafeEqual 用来避免签名比较时泄露时间侧信道。
   return (
     actualBuffer.length === expectedBuffer.length &&
     timingSafeEqual(actualBuffer, expectedBuffer)
@@ -31,6 +33,7 @@ export function reviewRequestFromGitHubWebhook(
   eventName: string | undefined,
   payload: GitHubPullRequestPayload,
 ): ReviewRequest | undefined {
+  // 把 GitHub 原始 payload 转成项目内部统一的 ReviewRequest。
   if (eventName === "ping") return undefined;
   if (eventName !== "pull_request") return undefined;
   if (!REVIEWABLE_ACTIONS.has(payload.action)) return undefined;

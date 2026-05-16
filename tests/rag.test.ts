@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classifyIndexedFile, chunkTextFile, shouldIndexPath } from "../src/rag/chunker.js";
 import { hashEmbedding } from "../src/rag/embedding.js";
 
+// 验证 RAG 索引的文件过滤、分类、切块和本地 hash embedding。
 describe("RAG indexer", () => {
   it("过滤不该索引的路径", () => {
     expect(shouldIndexPath("src/review/workflow.ts")).toBe(true);

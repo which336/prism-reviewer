@@ -39,6 +39,7 @@ const localReviewSchema = z.object({
 export function createServer() {
   const app = express();
 
+  // 基础中间件：关闭 Express 指纹、信任反向代理、开启 CORS、挂接请求日志。
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(cors());
@@ -53,6 +54,7 @@ export function createServer() {
     });
   });
 
+  // readiness 用来给 Docker / 负载均衡判断“这个实例是否可以接流量”。
   app.get("/readyz", async (_req, res) => {
     const report = await readinessReport();
     res.status(report.ok ? 200 : 503).json(report);
@@ -60,6 +62,7 @@ export function createServer() {
 
   app.post(
     "/webhooks/github",
+    // GitHub webhook 签名必须基于原始 body 校验，所以这里不能先 JSON parse。
     express.raw({ type: "application/json", limit: "10mb" }),
     async (req, res) => {
       const signature = req.header("x-hub-signature-256");
@@ -86,6 +89,7 @@ export function createServer() {
 
       const request = reviewRequestFromGitHubWebhook(eventName, payload);
 
+      // ping、非 PR 事件、草稿 PR、无关 action 都会被忽略，但仍返回 202。
       if (!request) {
         res.status(202).json({ ignored: true, deliveryId });
         return;
@@ -97,6 +101,7 @@ export function createServer() {
         return;
       }
 
+      // Webhook 请求要尽快返回，真正耗时的 Review 放进队列后台跑。
       reviewQueue.enqueue(async () => {
         await runReviewWorkflow(request, {
           loadFiles: loadPullRequestFiles,
@@ -114,6 +119,7 @@ export function createServer() {
 
   app.use(express.json({ limit: "10mb" }));
 
+  // 本地调试入口：不用 GitHub App，也能把一组文件丢进 Review 工作流。
   app.post("/api/reviews/local", async (req, res) => {
     if (!config.ALLOW_LOCAL_REVIEW) {
       res.status(404).json({ error: "Local review endpoint is disabled." });
@@ -137,6 +143,7 @@ export function createServer() {
       files: parsed.data.files as PullRequestFile[],
     };
 
+    // 和 GitHub Webhook 一样，先返回 runId，再由后台队列执行 Review。
     reviewQueue.enqueue(async () => {
       await runReviewWorkflow(request).catch((error) =>
         logger.error({ error, runId: request.id }, "Local review workflow failed"),
@@ -149,6 +156,7 @@ export function createServer() {
     });
   });
 
+  // SSE 事件流：前端或 curl 可以实时看到当前 Review 跑到哪个阶段。
   app.get("/api/runs/:runId/events", (req, res) => {
     const runId = req.params.runId;
     res.writeHead(200, {
@@ -166,6 +174,7 @@ export function createServer() {
     req.on("close", unsubscribe);
   });
 
+  // Express 的兜底错误处理，避免异常把进程打挂。
   app.use(
     (
       error: unknown,

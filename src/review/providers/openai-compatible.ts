@@ -6,10 +6,12 @@ interface OpenAICompatibleOptions {
   baseUrl: string;
 }
 
+// DeepSeek 和 Qwen 都提供 OpenAI-compatible chat completions 接口。
 export class OpenAICompatibleClient implements ModelClient {
   constructor(private readonly options: OpenAICompatibleOptions) {}
 
   async complete(input: ModelCompleteInput): Promise<string> {
+    // 非流式调用，主要用于测试或未来同步场景。
     const response = await fetch(endpointFor(this.options.baseUrl), {
       method: "POST",
       headers: {
@@ -38,6 +40,7 @@ export class OpenAICompatibleClient implements ModelClient {
   }
 
   async *stream(input: ModelCompleteInput): AsyncIterable<string> {
+    // 流式调用：读取 SSE 格式的 data: 行，并逐段 yield 文本。
     const response = await fetch(endpointFor(this.options.baseUrl), {
       method: "POST",
       headers: {
@@ -62,6 +65,7 @@ export class OpenAICompatibleClient implements ModelClient {
     const decoder = new TextDecoder();
     let buffer = "";
 
+    // response.body 是 Web Stream；Node 22 可以直接 for await 读取。
     for await (const chunk of response.body) {
       buffer += decoder.decode(chunk, { stream: true });
       const lines = buffer.split("\n");
@@ -84,6 +88,7 @@ export class OpenAICompatibleClient implements ModelClient {
 }
 
 function endpointFor(baseUrl: string): string {
+  // 允许用户填 https://api.xxx.com 或 https://api.xxx.com/v1，两种都兼容。
   const trimmed = baseUrl.replace(/\/+$/, "");
   if (trimmed.endsWith("/v1")) return `${trimmed}/chat/completions`;
   return `${trimmed}/v1/chat/completions`;

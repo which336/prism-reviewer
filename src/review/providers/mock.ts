@@ -2,6 +2,8 @@ import { extractAddedLines } from "../diff.js";
 import type { PullRequestFile, ReviewFinding } from "../types.js";
 import type { ModelClient, ModelCompleteInput } from "./types.js";
 
+// 没有模型 Key 时使用的本地规则审查器。
+// 它让项目在离线环境也能演示完整流程，但不能替代真实 LLM。
 export class HeuristicReviewClient implements ModelClient {
   async complete(input: ModelCompleteInput): Promise<string> {
     return JSON.stringify(reviewFromPrompt(input.messages.at(-1)?.content ?? ""), null, 2);
@@ -16,6 +18,7 @@ function reviewFromPrompt(prompt: string): { summary: string; findings: ReviewFi
   const files = extractFilesFromPrompt(prompt);
   const findings: ReviewFinding[] = [];
 
+  // 简单扫描新增行，命中 eval / console / any / TODO 等规则时生成 finding。
   for (const file of files) {
     for (const added of extractAddedLines(file.patch)) {
       const text = added.text;
@@ -74,6 +77,7 @@ function reviewFromPrompt(prompt: string): { summary: string; findings: ReviewFi
 }
 
 function extractFilesFromPrompt(prompt: string): PullRequestFile[] {
+  // mock 客户端复用真实 prompt，从里面提取上下文 JSON。
   const marker = "```json\n";
   const start = prompt.indexOf(marker);
   const end = prompt.lastIndexOf("\n```");

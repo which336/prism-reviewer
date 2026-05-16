@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { ReviewResult } from "./types.js";
 
+// SSE 会推送这些事件：阶段变化、模型输出片段、最终结果、错误。
 export type ReviewRunEvent =
   | { type: "phase"; runId: string; message: string; at: string }
   | { type: "chunk"; runId: string; chunk: string; at: string }
@@ -9,6 +10,7 @@ export type ReviewRunEvent =
 
 class ReviewRunStore {
   private readonly events = new EventEmitter();
+  // 保存最近 200 条历史事件。客户端晚连接时，也能补到之前的阶段。
   private readonly history = new Map<string, ReviewRunEvent[]>();
 
   append(event: ReviewRunEvent): void {
@@ -44,6 +46,7 @@ class ReviewRunStore {
   }
 
   subscribe(runId: string, listener: (event: ReviewRunEvent) => void): () => void {
+    // 返回 unsubscribe 函数，HTTP 连接关闭时调用，避免事件监听器泄漏。
     this.events.on(runId, listener);
     return () => this.events.off(runId, listener);
   }
