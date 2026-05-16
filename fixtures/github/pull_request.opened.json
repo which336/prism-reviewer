@@ -1,0 +1,22 @@
+{
+  "action": "opened",
+  "installation": {
+    "id": 123456
+  },
+  "repository": {
+    "name": "demo-repo",
+    "owner": {
+      "login": "octo-org"
+    }
+  },
+  "pull_request": {
+    "number": 42,
+    "draft": false,
+    "head": {
+      "sha": "1111111111111111111111111111111111111111"
+    },
+    "base": {
+      "sha": "0000000000000000000000000000000000000000"
+    }
+  }
+}
